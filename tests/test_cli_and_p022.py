@@ -172,6 +172,50 @@ class TestSnippetsCLIAndLibrarySecurity(unittest.TestCase):
         self.assertIsNone(args.open)
 
 
+class TestHeadlessCliPreservesCallerData(unittest.TestCase):
+    def test_run_forwards_flags_pythonbox_also_knows(self):
+        args = parse_cli_args(["--run", "s.py", "--json", "--version", "--target", "x", "--in-place"])
+        self.assertEqual(args.run, "s.py")
+        self.assertEqual(args._remaining, ["--json", "--version", "--target", "x", "--in-place"])
+        self.assertFalse(args.json)
+        self.assertIsNone(args.target)
+
+        args = parse_cli_args(["--run=s.py", "--version"])
+        self.assertEqual(args.run, "s.py")
+        self.assertEqual(args._remaining, ["--version"])
+
+    def test_run_cli_passes_version_flag_to_the_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "echo_args.py"
+            script.write_text("import sys\nprint('ARGS', sys.argv[1:])\n", encoding="utf-8")
+            proc = _run_cli(["--run", str(script), "--version", "--json"])
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("ARGS ['--version', '--json']", proc.stdout)
+        self.assertNotIn(f"PythonBox {__version__}", proc.stdout)
+
+    def test_optimize_imports_in_place_keeps_legacy_encoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "legacy.py"
+            original = b'# -*- coding: latin-1 -*-\nimport sys\nimport os\nx = "\xe4"\nprint(os.name, sys.argv, x)\n'
+            target.write_bytes(original)
+            proc = _run_cli(["--optimize-imports", str(target), "--in-place", "--json"])
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertTrue(json.loads(proc.stdout)["changed"])
+            raw = target.read_bytes()
+        self.assertIn(b'x = "\xe4"', raw)
+        self.assertNotIn(b"\xc3\xa4", raw)
+
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits")
+    def test_optimize_imports_in_place_keeps_permission_bits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "tool.py"
+            target.write_text("import sys\nimport os\nprint(os.name, sys.argv)\n", encoding="utf-8")
+            target.chmod(0o755)
+            proc = _run_cli(["--optimize-imports", str(target), "--in-place"])
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o755)
+
+
 class TestP022ProductSkillAndLlmEntry(unittest.TestCase):
     def test_skill_md_and_llm_txt_contracts(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
