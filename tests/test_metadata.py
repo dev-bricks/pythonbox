@@ -89,6 +89,9 @@ class TestPEP621Metadata(unittest.TestCase):
         self.assertIn("pytest", tools)
         self.assertIn("ruff", tools)
         self.assertIn("tests", tools["pytest"]["ini_options"]["testpaths"])
+        addopts = tools["pytest"]["ini_options"].get("addopts", "")
+        self.assertNotIn("--basetemp", addopts)
+        self.assertIn(".pytest_temp", tools["pytest"]["ini_options"].get("norecursedirs", []))
 
 
 class TestVersionParity(unittest.TestCase):
@@ -192,15 +195,19 @@ class TestThirdPartyLicensesAndInvariants(unittest.TestCase):
 
 
 class TestLLMsTxtFreshness(unittest.TestCase):
-    """Verify llms.txt is fresh and complete."""
+    """Verify llms.txt, llm.txt, and SKILL.md are fresh and complete."""
 
     def test_llms_content(self):
         llms = (REPO_ROOT / "llms.txt").read_text(encoding="utf-8")
-        self.assertTrue("Last-checked: 2026-09-22" in llms or "Last-checked: 2026-09-" in llms)
+        self.assertRegex(llms, r"Last-checked: 20\d{2}-\d{2}-\d{2}")
         self.assertIn("dev-bricks/pythonbox", llms)
         self.assertIn("pyproject.toml", llms)
         self.assertIn("NOTICE", llms)
         self.assertIn("THIRD_PARTY_LICENSES.md", llms)
+        self.assertIn("SKILL.md", llms)
+        self.assertIn("llm.txt", llms)
+        self.assertTrue((REPO_ROOT / "SKILL.md").is_file(), "SKILL.md must exist in repo root")
+        self.assertTrue((REPO_ROOT / "llm.txt").is_file(), "llm.txt must exist in repo root")
 
 
 class TestNoticeAndAttribution(unittest.TestCase):

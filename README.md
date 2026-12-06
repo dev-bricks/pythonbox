@@ -230,7 +230,7 @@ On Windows, you can also double-click `START_PythonBox_v8.bat` in the repository
 | Launch with a custom theme | `python PythonBox_v8.py --theme dracula --open demo.py` |
 | Execute regression tests | `python -m pytest` |
 | Build standalone Windows EXE | `build_exe.bat` |
-| Inspect AI & agent context | [llms.txt](llms.txt) |
+| Inspect AI & agent context | [llms.txt](llms.txt) · [llm.txt](llm.txt) · [SKILL.md](SKILL.md) |
 
 ---
 
@@ -244,8 +244,20 @@ PythonBox supports headless execution for automation pipelines, pre-commit hooks
 # Execute a script headlessly with the current Python environment
 python PythonBox_v8.py --run demo.py
 
-# Lint a script headlessly (AST -> Flake8 -> Pylint fallback)
+# Lint a script headlessly (AST -> Flake8 -> Pylint fallback) with optional JSON output
 python PythonBox_v8.py --lint demo.py
+python PythonBox_v8.py --lint demo.py --json
+
+# Organize top-level imports headlessly (preview or atomic --in-place update)
+python PythonBox_v8.py --optimize-imports demo.py --in-place --json
+
+# Manage portable snippet libraries headlessly
+python PythonBox_v8.py --snippets list --json
+python PythonBox_v8.py --snippets export --target snippets.json --json
+python PythonBox_v8.py --snippets import --target snippets.json --json
+
+# Print version
+python PythonBox_v8.py --version
 ```
 
 **Deterministic CLI Exit Codes:**

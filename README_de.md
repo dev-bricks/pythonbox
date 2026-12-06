@@ -230,7 +230,7 @@ Unter Windows kann alternativ die Datei `START_PythonBox_v8.bat` im Projektordne
 | Mit individuellem Farbschema starten | `python PythonBox_v8.py --theme dracula --open demo.py` |
 | Regressionstests ausführen | `python -m pytest` |
 | Windows-EXE erstellen | `build_exe.bat` |
-| Kontext für KI-Agenten & Crawler | [llms.txt](llms.txt) |
+| Kontext für KI-Agenten & LLMs | [llms.txt](llms.txt) · [llm.txt](llm.txt) · [SKILL.md](SKILL.md) |
 
 ---
 
@@ -244,8 +244,20 @@ PythonBox unterstützt die fensterlose Ausführung für Build-Skripte, Pre-Commi
 # Skript mit dem aktuellen Python-Interpreter ausführen
 python PythonBox_v8.py --run demo.py
 
-# Skript headless linten (AST -> Flake8 -> Pylint Fallback)
+# Skript headless linten (AST -> Flake8 -> Pylint Fallback), optional als JSON
 python PythonBox_v8.py --lint demo.py
+python PythonBox_v8.py --lint demo.py --json
+
+# Top-Level-Imports headless sortieren und deduplizieren (Vorschau oder atomar --in-place)
+python PythonBox_v8.py --optimize-imports demo.py --in-place --json
+
+# Portierbare Snippet-Bibliothek headless verwalten
+python PythonBox_v8.py --snippets list --json
+python PythonBox_v8.py --snippets export --target snippets.json --json
+python PythonBox_v8.py --snippets import --target snippets.json --json
+
+# Version anzeigen
+python PythonBox_v8.py --version
 ```
 
 **Exit-Codes:**

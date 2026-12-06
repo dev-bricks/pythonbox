@@ -6,6 +6,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 ## [Unreleased]
 
 ### Hinzugefügt / Added
+- P-022 Dual-Use CLI & Produkt-Skill (2026-12-06):
+  - `SKILL.md` und `llm.txt` im Repository-Root ergänzt sowie `llms.txt`, `README.md` und `README_de.md` auf Stand `2026-12-06` aktualisiert (ohne Versionsänderung an `1.0.1`).
+  - Neue Headless-CLI-Optionen in `PythonBox_v8.py`: `--version`, `--json` (strukturierte JSON-Ausgabe für `--lint`, `--optimize-imports`, `--snippets`), `--optimize-imports <datei> [--in-place]` sowie `--snippets <list|export|import> [--target <json>] [--library-dir <ordner>]` (inkl. `PYTHONBOX_LIBRARY_DIR`).
+  - PEP-621-Einstiegspunkt `[project.scripts] pythonbox = "PythonBox_v8:main"` und CWD-unabhängige Pytest-Temp-Konfiguration via `conftest.py` (`config.rootpath / ".pytest_temp"`) statt relativem `--basetemp` in `pyproject.toml`.
+  - Neue Regressionstests in `tests/test_cli_and_p022.py`.
 - Pfad B Discoverability & Visuelle Architektur (2026-09-22):
   - 18-Punkte bilinguale Navigationsparität mit reziproken dualen HTML-Ankern (`sec-01` bis `sec-18`) in `README.md` und `README_de.md`.
   - Duale Mermaid-Diagrammarchitektur: Topologie-Flussdiagramm (`flowchart TD`) und interaktiver Ausführungs- und PDB-Debugging-Lebenszyklus (`sequenceDiagram` mit `autonumber` und 0 unquotierten Semikolons), validiert gegen `lint_mermaid.py`.
@@ -19,6 +24,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   - Neue automatisierte Vertragstests in `tests/test_metadata.py` zur Verifikation von NOTICE, bilingualer 18-Punkte-Parität, dualen Mermaid-Diagrammen, 20/20 Keywords und Version Freeze (`1.0.1`).
 
 ### Behoben / Fixed
+- `ImportOptimizer.organize_imports`: Bewahrt jetzt führende Punkte relativer `from .` / `from ..pkg`-Imports (`node.level`), statt ungültiges `from  import ...` zu erzeugen.
+- `LibraryManager`: Atomare JSON-Exports (`_atomic_write_text` über eindeutige Temp-Datei + `os.replace`) in `export_to_json` sowie Pfad-Traversal-Schutz (`_is_safe_component`) in `get_items` und `toggle_lock`.
+- `LinterRunner.run_linter`: Verwendet eindeutige `tempfile.NamedTemporaryFile`-Dateien statt einer gemeinsamen `temp_lint.py` gegen parallele Race Conditions.
+- `GitIntegration.get_file_status`: Verwendet `rstrip("\r\n")` auf der ersten Statuszeile statt `.strip()`, damit führende Leerzeichen in `git status --porcelain` (z. B. `" M file.py"`) erhalten bleiben.
 - Kein Snippet-Verlust mehr beim Umbenennen: `edit_library_item` löschte den alten Eintrag, bevor der neue gespeichert war, und ignorierte das Speicherergebnis. Lehnt die Namensprüfung den neuen Namen ab (z. B. `Regex: Gruppen` oder `Kap. 1.`), war das Snippet weg. `LibraryManager.rename_snippet` speichert jetzt zuerst und entfernt den alten Eintrag erst nach Erfolg; ein Fehler wird im Dialog gemeldet.
 - Sicherheit: Snippet-Bibliothek akzeptiert nur noch einzelne, harmlose Pfadbestandteile als Themen- und Snippet-Namen (`LibraryManager._snippet_path`). Zuvor konnte eine importierte `pythonbox-snippets-v1`-Datei über Namen wie `../../ordner` oder absolute Pfade beliebige `.py`-Dateien außerhalb der Bibliothek überschreiben; solche Einträge werden jetzt übersprungen und als `skipped` gezählt.
 - Zeilenenden bleiben beim Speichern erhalten: `MultiTabEditor.open_file` merkt sich das Zeilenende der Datei (`detect_newline`), `save_tab` schreibt es zurück (Dateien mit gemischten Zeilenenden werden auf das häufigere vereinheitlicht; ein UTF-8-BOM bleibt wie bisher nicht erhalten). Zuvor wurden LF-Dateien unter Windows beim Speichern still nach CRLF umgeschrieben, wodurch Git jede Zeile als geändert meldete. Neue, noch nie gespeicherte Dateien verwenden weiterhin den Plattformstandard.

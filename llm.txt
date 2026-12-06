@@ -1,0 +1,6 @@
+# PythonBox — LLM Entry Point
+
+Canonical LLM index: llms.txt
+Product skill for AI agents: SKILL.md
+
+See `llms.txt` and `SKILL.md` in the repository root for capabilities, version (`1.0.1`), CLI commands, exit codes, and safety boundaries.

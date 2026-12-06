@@ -38,6 +38,7 @@ __version__ = "1.0.1"
 import sys
 import os
 import shutil
+import tempfile
 import json
 import ast
 import argparse
@@ -118,6 +119,23 @@ def detect_newline(text: str) -> Optional[str]:
     if crlf == 0 and lf == 0:
         return None
     return '\r\n' if crlf >= lf else '\n'
+
+
+def _atomic_write_text(path: Path, text: str, newline: str = "\n") -> None:
+    """Write UTF-8 text atomically via a unique temporary file in the target directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as handle:
+            handle.write(text)
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def _utc_export_timestamp() -> str:
@@ -236,18 +254,54 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--lint", metavar="DATEI", help="Datei headless linten (kein GUI)")
     parser.add_argument("--run", metavar="DATEI", help="Datei headless mit aktuellem Interpreter ausführen (kein GUI)")
     parser.add_argument(
+        "--optimize-imports",
+        metavar="DATEI",
+        help="Top-Level-Imports einer Python-Datei headless sortieren und deduplizieren (kein GUI)",
+    )
+    parser.add_argument(
+        "--in-place",
+        action="store_true",
+        help="Für --optimize-imports: Zieldatei atomar aktualisieren",
+    )
+    parser.add_argument(
+        "--snippets",
+        choices=["list", "export", "import"],
+        help="Snippet-Bibliothek headless auflisten, exportieren oder importieren (kein GUI)",
+    )
+    parser.add_argument(
+        "--target",
+        metavar="PFAD",
+        help="JSON-Ziel- oder Quelldatei für --snippets export/import",
+    )
+    parser.add_argument(
+        "--library-dir",
+        metavar="ORDNER",
+        help="Optionales Verzeichnis für die Snippet-Bibliothek",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Strukturierte JSON-Ausgabe für Headless-CLI-Befehle",
+    )
+    parser.add_argument(
         "--theme",
         metavar="THEME",
         type=normalize_theme_name,
         choices=AVAILABLE_THEMES,
         help="Theme für den GUI-Start überschreiben: dark, light, monokai oder dracula",
     )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"PythonBox {__version__}",
+        help="Programmversion anzeigen",
+    )
     parser.add_argument("file", nargs="?", default=None, help="Datei im Editor öffnen")
     parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS,
                         help="Diese Hilfe anzeigen")
 
     args, remaining = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
-    if (args.lint or args.run) and args.file:
+    if (args.lint or args.run or args.optimize_imports) and args.file:
         remaining = [args.file, *remaining]
         args.file = None
     if args.open is None and args.file:
@@ -256,11 +310,19 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     return args
 
 
-def run_lint_cli(file_path: str) -> int:
+def _emit_cli_json(payload: dict) -> None:
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+
+
+def run_lint_cli(file_path: str, as_json: bool = False) -> int:
     """Run linter on a file in headless mode and print results to stdout."""
     path = Path(file_path)
     if not path.is_file():
-        print(f"Fehler: Datei nicht gefunden: {file_path}", file=sys.stderr)
+        msg = f"Fehler: Datei nicht gefunden: {file_path}"
+        if as_json:
+            _emit_cli_json({"file": str(path), "ok": False, "error": msg, "errors": 0, "warnings": 0, "findings": []})
+        else:
+            print(msg, file=sys.stderr)
         return 2
 
     try:
@@ -269,7 +331,11 @@ def run_lint_cli(file_path: str) -> int:
         try:
             code = path.read_text(encoding="latin-1")
         except Exception as exc:
-            print(f"Fehler: Datei nicht lesbar: {exc}", file=sys.stderr)
+            msg = f"Fehler: Datei nicht lesbar: {exc}"
+            if as_json:
+                _emit_cli_json({"file": str(path), "ok": False, "error": msg, "errors": 0, "warnings": 0, "findings": []})
+            else:
+                print(msg, file=sys.stderr)
             return 2
 
     runner = LinterRunner()
@@ -285,6 +351,18 @@ def run_lint_cli(file_path: str) -> int:
             errors += 1
         else:
             warnings += 1
+
+    if as_json:
+        _emit_cli_json({
+            "file": str(path),
+            "ok": not bool(results),
+            "errors": errors,
+            "warnings": warnings,
+            "findings": results,
+        })
+        return 1 if results else 0
+
+    for r in results:
         line = r.get("line", 0)
         col = r.get("column", 0)
         code_id = r.get("code", "?")
@@ -297,6 +375,147 @@ def run_lint_cli(file_path: str) -> int:
     else:
         print(f"{path}: Keine Findings")
         return 0
+
+
+def run_optimize_imports_cli(file_path: str, in_place: bool = False, as_json: bool = False) -> int:
+    """Organize top-level imports of a Python file headlessly."""
+    path = Path(file_path)
+    if not path.is_file():
+        msg = f"Fehler: Datei nicht gefunden: {file_path}"
+        if as_json:
+            _emit_cli_json({"file": str(path), "ok": False, "error": msg})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError as exc:
+        msg = f"Fehler: Datei nicht lesbar: {exc}"
+        if as_json:
+            _emit_cli_json({"file": str(path), "ok": False, "error": msg})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    try:
+        raw_text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        raw_text = raw_bytes.decode("latin-1")
+
+    newline = detect_newline(raw_text) or os.linesep
+    normalized = raw_text.replace("\r\n", "\n")
+    new_code, message = ImportOptimizer.organize_imports(normalized)
+    if new_code is None:
+        if as_json:
+            _emit_cli_json({"file": str(path), "ok": False, "error": message})
+        else:
+            print(message, file=sys.stderr)
+        return 2
+
+    if raw_text.endswith(("\r\n", "\n")) and not new_code.endswith("\n"):
+        new_code += "\n"
+
+    changed = new_code != normalized
+    if in_place and changed:
+        _atomic_write_text(path, new_code, newline=newline)
+
+    if as_json:
+        payload = {
+            "file": str(path),
+            "ok": True,
+            "changed": changed,
+            "in_place": in_place,
+            "message": message,
+        }
+        if not in_place:
+            payload["code"] = new_code
+        _emit_cli_json(payload)
+    elif not in_place:
+        sys.stdout.write(new_code)
+    else:
+        print(f"{path}: {message}")
+    return 0
+
+
+def run_snippets_cli(
+    action: str,
+    target: Optional[str] = None,
+    library_dir: Optional[str] = None,
+    as_json: bool = False,
+) -> int:
+    """List, export, or import snippet library entries headlessly."""
+    root = Path(library_dir) if library_dir else None
+    lib = LibraryManager(root=root)
+
+    if action == "list":
+        topics = [
+            {
+                "name": topic,
+                "items": [
+                    {"name": item, "locked": lib.is_locked(topic, item)}
+                    for item in lib.get_items(topic)
+                ],
+            }
+            for topic in lib.get_topics()
+        ]
+        if as_json:
+            _emit_cli_json({"ok": True, "library_dir": str(lib.root), "topics": topics})
+        else:
+            for topic_entry in topics:
+                for item in topic_entry["items"]:
+                    lock_tag = " [locked]" if item["locked"] else ""
+                    print(f"{topic_entry['name']}/{item['name']}{lock_tag}")
+        return 0
+
+    if not target:
+        msg = f"Fehler: --target PFAD ist für --snippets {action} erforderlich."
+        if as_json:
+            _emit_cli_json({"ok": False, "action": action, "error": msg})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    target_path = Path(target)
+    if action == "export":
+        try:
+            lib.export_to_json(target_path)
+        except OSError as exc:
+            msg = f"Fehler beim Export: {exc}"
+            if as_json:
+                _emit_cli_json({"ok": False, "action": action, "target": str(target_path), "error": msg})
+            else:
+                print(msg, file=sys.stderr)
+            return 2
+        if as_json:
+            _emit_cli_json({"ok": True, "action": action, "target": str(target_path)})
+        else:
+            print(f"Snippets exportiert nach: {target_path}")
+        return 0
+
+    if not target_path.is_file():
+        msg = f"Fehler: Import-Datei nicht gefunden: {target_path}"
+        if as_json:
+            _emit_cli_json({"ok": False, "action": action, "target": str(target_path), "error": msg})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    try:
+        summary = lib.import_from_json(target_path)
+    except (OSError, ValueError, TypeError) as exc:
+        msg = f"Fehler beim Import: {exc}"
+        if as_json:
+            _emit_cli_json({"ok": False, "action": action, "target": str(target_path), "error": msg})
+        else:
+            print(msg, file=sys.stderr)
+        return 2
+
+    if as_json:
+        _emit_cli_json({"ok": True, "action": action, "target": str(target_path), **summary})
+    else:
+        print(f"{summary['imported']} Snippets importiert, {summary['skipped']} übersprungen")
+    return 0
 
 
 def run_script_cli(file_path: str, extra_args: Optional[List[str]] = None) -> int:
@@ -1420,10 +1639,19 @@ class LinterRunner:
         self.errors = []
         self.warnings = []
         
-        # Temporäre Datei für Linting
-        tmp_path = Path.home() / ".python_baukasten" / "temp_lint.py"
-        tmp_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path.write_text(code, encoding='utf-8')
+        # Temporäre Datei für Linting (eindeutig pro Aufruf, keine Race Condition)
+        tmp_dir = Path.home() / ".python_baukasten"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            suffix=".py",
+            prefix="temp_lint_",
+            dir=str(tmp_dir),
+            delete=False,
+        ) as tmp_file:
+            tmp_file.write(code)
+            tmp_path = Path(tmp_file.name)
 
         results = []
         try:
@@ -1606,7 +1834,8 @@ class GitIntegration:
                 ["git", "-C", repo_root, "status", "--porcelain", file_path],
                 capture_output=True, text=True, timeout=5
             )
-            status = result.stdout.strip()
+            status_lines = result.stdout.splitlines()
+            status = status_lines[0].rstrip("\r\n") if status_lines else ""
             if status:
                 code = status[:2]
                 return self._describe_status_code(code)
@@ -2869,7 +3098,8 @@ class ImportOptimizer:
                 import_linenos.update(range(node.lineno - 1, node.end_lineno))
 
             elif isinstance(node, ast.ImportFrom):
-                module = node.module if node.module else ""
+                prefix = "." * (node.level or 0)
+                module = f"{prefix}{node.module or ''}"
                 names = []
                 for alias in node.names:
                     name = alias.name
@@ -2914,7 +3144,8 @@ class ImportOptimizer:
 
 class LibraryManager:
     def __init__(self, root: Optional[Path] = None):
-        self.root = root or (Path.home() / ".python_baukasten" / "library")
+        env_root = os.environ.get("PYTHONBOX_LIBRARY_DIR", "").strip()
+        self.root = root or (Path(env_root) if env_root else (Path.home() / ".python_baukasten" / "library"))
         self.lock_file = self.root / "locks.json"
         self._ensure_defaults()
         self.locked_items = self._load_locks()
@@ -2971,20 +3202,26 @@ class LibraryManager:
         return f"{topic}/{name}" in self.locked_items
 
     def toggle_lock(self, topic, name):
+        if not (self._is_safe_component(topic) and self._is_safe_component(name)):
+            return False
         key = f"{topic}/{name}"
         if key in self.locked_items:
             self.locked_items.remove(key)
         else:
             self.locked_items.add(key)
         self._save_locks()
+        return key in self.locked_items
 
     def get_topics(self):
         if not self.root.exists(): return []
         return sorted([d.name for d in self.root.iterdir() if d.is_dir()])
 
     def get_items(self, topic):
+        if not self._is_safe_component(topic):
+            return []
         path = self.root / topic
-        if not path.exists(): return []
+        if not path.is_dir():
+            return []
         return sorted([f.stem for f in path.glob("*.py")])
 
     def get_content(self, topic, name):
@@ -3060,10 +3297,9 @@ class LibraryManager:
         }
 
     def export_to_json(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        _atomic_write_text(
+            path,
             json.dumps(self.build_export_payload(), indent=2, ensure_ascii=False),
-            encoding='utf-8',
         )
 
     def import_payload(self, payload: dict) -> dict:
@@ -4471,9 +4707,13 @@ def main(argv: Optional[List[str]] = None):
     args = parse_cli_args(argv)
 
     if args.lint:
-        sys.exit(run_lint_cli(args.lint))
+        sys.exit(run_lint_cli(args.lint, as_json=args.json))
     if args.run:
         sys.exit(run_script_cli(args.run, extra_args=args._remaining))
+    if args.optimize_imports:
+        sys.exit(run_optimize_imports_cli(args.optimize_imports, in_place=args.in_place, as_json=args.json))
+    if args.snippets:
+        sys.exit(run_snippets_cli(args.snippets, target=args.target, library_dir=args.library_dir, as_json=args.json))
 
     startup_file = args.open
     app = QApplication([sys.argv[0]] + args._remaining)

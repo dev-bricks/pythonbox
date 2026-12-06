@@ -77,16 +77,21 @@ dev = [
 "Marketing Log" = "https://github.com/dev-bricks/pythonbox/blob/master/MARKETING-LOG.txt"
 "LLM Ready" = "https://github.com/dev-bricks/pythonbox/blob/master/llms.txt"
 
+[project.scripts]
+pythonbox = "PythonBox_v8:main"
+
 [tool.setuptools]
 py-modules = ["PythonBox_v8", "translator", "manage_translations"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-addopts = "-ra -v --basetemp=.pytest_tmp"
+addopts = "-ra -v"
 testpaths = ["tests"]
 norecursedirs = [
     ".git",
     ".pytest_cache",
+    ".pytest_temp",
+    ".pytest_tmp",
     "__pycache__",
     "build",
     "dist",
