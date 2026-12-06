@@ -54,3 +54,9 @@ PythonBox is not Jetify Devbox, Microsoft Dev Box, Box Python SDK, Pybricks, or 
 PythonBox does not include telemetry, cloud sync, bundled credentials, or built-in external service API calls. It opens, saves, and executes files only through user-triggered local workflows under unprivileged `RunAsInvoker` mode.
 
 ## Last-checked: 2026-09-22
+
+
+## Agent Skill & Dual-Use Links (P-022)
+- [SKILL.md](SKILL.md): Agent skill & headless CLI contract
+- [llm.txt](llm.txt): Compact machine-readable quick reference
+- [tests/conftest.py](tests/conftest.py): CWD-independent pytest basetemp anchor

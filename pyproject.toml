@@ -82,7 +82,7 @@ py-modules = ["PythonBox_v8", "translator", "manage_translations"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-addopts = "-ra -v --basetemp=.pytest_tmp"
+addopts = "-ra -v"
 testpaths = ["tests"]
 norecursedirs = [
     ".git",

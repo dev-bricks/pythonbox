@@ -1345,5 +1345,58 @@ class LibraryRenameRegressionTests(unittest.TestCase):
         self.assertIn("QMessageBox.warning(self, \"Fehler\", msg)", body)
 
 
+class SettingsValidationAtomicityTests(unittest.TestCase):
+    """Settings JSON import must reject invalid numbers and remain atomic."""
+
+    def test_coerce_setting_value_rejects_bool_and_float_for_int(self):
+        module = load_pythonbox_module()
+        for invalid in (True, False, 12.5, ""):
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    module._coerce_setting_value(invalid, int)
+
+    def test_import_settings_payload_rejects_non_positive_font_or_tab(self):
+        module = load_pythonbox_module()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = module.QSettings(
+                str(Path(temp_dir) / "settings.ini"),
+                module.QSettings.Format.IniFormat,
+            )
+            for key, bad_val in (("font_size", 0), ("font_size", -4), ("tab_size", 0)):
+                with self.subTest(key=key, value=bad_val):
+                    with self.assertRaises(ValueError):
+                        module.import_settings_payload(
+                            settings,
+                            {"schema": module.SETTINGS_EXPORT_SCHEMA, "settings": {key: bad_val}},
+                        )
+
+    def test_import_settings_payload_is_atomic_on_later_invalid_field(self):
+        module = load_pythonbox_module()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = module.QSettings(
+                str(Path(temp_dir) / "atomic.ini"),
+                module.QSettings.Format.IniFormat,
+            )
+            settings.setValue("font_size", 11)
+            settings.setValue("theme", "Light")
+            settings.sync()
+
+            with self.assertRaises(ValueError):
+                module.import_settings_payload(
+                    settings,
+                    {
+                        "schema": module.SETTINGS_EXPORT_SCHEMA,
+                        "settings": {
+                            "font_size": 18,
+                            "theme": "Dracula",
+                            "word_wrap": "not-a-bool",
+                        },
+                    },
+                )
+
+            self.assertEqual(11, settings.value("font_size", type=int))
+            self.assertEqual("Light", settings.value("theme", type=str))
+
+
 if __name__ == "__main__":
     unittest.main()
