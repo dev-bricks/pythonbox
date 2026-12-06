@@ -20,6 +20,7 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+.pytest_temp/
 .pytest_tmp/
 .mypy_cache/
 .ruff_cache/
@@ -64,7 +65,6 @@ TESTS.txt
 TESTERGEBNISSE.txt
 BUGREPORT.md
 DIAGNOSE_REPORT.md
-SKILL.md
 CodeBox_Konzept.md
 Feature_Analyse_PythonBox.md
 PLAN.txt
