@@ -11,6 +11,7 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   - Neue Headless-CLI-Optionen in `PythonBox_v8.py`: `--version`, `--json` (strukturierte JSON-Ausgabe für `--lint`, `--optimize-imports`, `--snippets`), `--optimize-imports <datei> [--in-place]` sowie `--snippets <list|export|import> [--target <json>] [--library-dir <ordner>]` (inkl. `PYTHONBOX_LIBRARY_DIR`).
   - PEP-621-Einstiegspunkt `[project.scripts] pythonbox = "PythonBox_v8:main"` und CWD-unabhängige Pytest-Temp-Konfiguration via `conftest.py` (`config.rootpath / ".pytest_temp"`) statt relativem `--basetemp` in `pyproject.toml`.
   - Neue Regressionstests in `tests/test_cli_and_p022.py`.
+  - Review-Korrekturen: `--run <datei>` reicht wieder alle folgenden Argumente unverändert an das Skript weiter (auch `--json`, `--version`, `--target`); `--optimize-imports --in-place` behält die Quellkodierung (Latin-1-Fallback) und die Dateirechte der Zieldatei.
 - Pfad B Discoverability & Visuelle Architektur (2026-09-22):
   - 18-Punkte bilinguale Navigationsparität mit reziproken dualen HTML-Ankern (`sec-01` bis `sec-18`) in `README.md` und `README_de.md`.
   - Duale Mermaid-Diagrammarchitektur: Topologie-Flussdiagramm (`flowchart TD`) und interaktiver Ausführungs- und PDB-Debugging-Lebenszyklus (`sequenceDiagram` mit `autonumber` und 0 unquotierten Semikolons), validiert gegen `lint_mermaid.py`.

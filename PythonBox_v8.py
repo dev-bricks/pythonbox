@@ -121,14 +121,22 @@ def detect_newline(text: str) -> Optional[str]:
     return '\r\n' if crlf >= lf else '\n'
 
 
-def _atomic_write_text(path: Path, text: str, newline: str = "\n") -> None:
-    """Write UTF-8 text atomically via a unique temporary file in the target directory."""
+def _atomic_write_text(path: Path, text: str, newline: str = "\n", encoding: str = "utf-8") -> None:
+    """Write text atomically via a unique temporary file in the target directory.
+
+    An existing target keeps its permission bits (``mkstemp`` creates 0600 files).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp_path = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as handle:
+        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as handle:
             handle.write(text)
+        if path.exists():
+            try:
+                shutil.copymode(path, tmp_path)
+            except OSError:
+                pass
         os.replace(tmp_path, path)
     except Exception:
         try:
@@ -300,7 +308,20 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS,
                         help="Diese Hilfe anzeigen")
 
-    args, remaining = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # Everything after the --run script belongs to that script, including flags
+    # PythonBox itself knows (--json, --version, --target, ...).
+    forwarded: List[str] = []
+    for index, token in enumerate(argv):
+        if token == "--":
+            break
+        if token == "--run" or token.startswith("--run="):
+            end = index + (2 if token == "--run" else 1)
+            argv, forwarded = argv[:end], argv[end:]
+            break
+
+    args, remaining = parser.parse_known_args(argv)
+    remaining = [*remaining, *forwarded]
     if (args.lint or args.run or args.optimize_imports) and args.file:
         remaining = [args.file, *remaining]
         args.file = None
@@ -398,10 +419,12 @@ def run_optimize_imports_cli(file_path: str, in_place: bool = False, as_json: bo
             print(msg, file=sys.stderr)
         return 2
 
+    encoding = "utf-8"
     try:
-        raw_text = raw_bytes.decode("utf-8")
+        raw_text = raw_bytes.decode(encoding)
     except UnicodeDecodeError:
-        raw_text = raw_bytes.decode("latin-1")
+        encoding = "latin-1"
+        raw_text = raw_bytes.decode(encoding)
 
     newline = detect_newline(raw_text) or os.linesep
     normalized = raw_text.replace("\r\n", "\n")
@@ -418,7 +441,7 @@ def run_optimize_imports_cli(file_path: str, in_place: bool = False, as_json: bo
 
     changed = new_code != normalized
     if in_place and changed:
-        _atomic_write_text(path, new_code, newline=newline)
+        _atomic_write_text(path, new_code, newline=newline, encoding=encoding)
 
     if as_json:
         payload = {
