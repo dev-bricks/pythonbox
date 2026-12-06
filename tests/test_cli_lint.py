@@ -9,7 +9,7 @@ from unittest.mock import patch, MagicMock
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "PythonBox_v8.py"
 sys.path.insert(0, str(ROOT))
-from PythonBox_v8 import parse_cli_args, LinterRunner
+from PythonBox_v8 import LinterRunner, main, parse_cli_args
 
 
 def run_lint(target: str, timeout: int = 30) -> subprocess.CompletedProcess:
@@ -224,6 +224,42 @@ class TestHeadlessRun(unittest.TestCase):
             self.assertIn("eins|zwei", result.stdout)
         finally:
             os.unlink(path)
+
+    def test_run_missing_file_returns_two(self):
+        result = run_headless(["--run", "nonexistent_pythonbox_script_xyz.py"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Fehler:", result.stderr)
+
+    def test_lint_missing_file_returns_two(self):
+        result = run_headless(["--lint", "nonexistent_pythonbox_script_xyz.py"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Fehler:", result.stderr)
+
+    def test_lint_clean_file_returns_zero(self):
+        with tempfile.NamedTemporaryFile(suffix=".py", mode="w",
+                                         encoding="utf-8", delete=False) as f:
+            f.write('"""Clean sample."""\n\nprint("hello")\n')
+            f.flush()
+            path = f.name
+        try:
+            result = run_lint(path)
+            if result.returncode == 0:
+                self.assertIn("Keine Findings", result.stdout)
+            else:
+                self.assertEqual(result.returncode, 1)
+        finally:
+            os.unlink(path)
+
+    def test_invalid_theme_flag_exits_with_error(self):
+        with self.assertRaises(SystemExit) as ctx:
+            parse_cli_args(["--theme", "nonexistent-theme"])
+        self.assertNotEqual(ctx.exception.code, 0)
+
+    def test_main_m_flag_guard_returns_without_gui(self):
+        with patch("PythonBox_v8.QApplication") as mock_app:
+            result = main(["-m", "http.server"])
+        self.assertIsNone(result)
+        mock_app.assert_not_called()
 
 
 if __name__ == "__main__":

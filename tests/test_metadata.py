@@ -327,5 +327,34 @@ class TestMarketingLogRecency(unittest.TestCase):
         self.assertIn("Antigravity@ASUS-GEI", text)
 
 
+class TestPytestBasetempAndP022(unittest.TestCase):
+    """Verify CWD-independent pytest basetemp and Policy P-022 agent docs."""
+
+    def test_pyproject_has_no_basetemp_in_addopts(self):
+        if tomllib is not None:
+            with open(REPO_ROOT / "pyproject.toml", "rb") as f:
+                data = tomllib.load(f)
+            addopts = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("addopts", "")
+            self.assertNotIn("--basetemp", addopts)
+
+    def test_conftest_anchors_basetemp_to_rootpath(self):
+        conftest = REPO_ROOT / "tests" / "conftest.py"
+        self.assertTrue(conftest.is_file(), "tests/conftest.py must exist")
+        text = conftest.read_text(encoding="utf-8")
+        self.assertIn("pytest_configure", text)
+        self.assertIn("config.rootpath", text)
+        self.assertIn("basetemp", text)
+
+    def test_p022_skill_and_llm_files_exist(self):
+        skill = (REPO_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        llm = (REPO_ROOT / "llm.txt").read_text(encoding="utf-8")
+        llms = (REPO_ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("name: pythonbox", skill)
+        self.assertIn("pythonbox-settings-v1", skill)
+        self.assertIn("pythonbox-snippets-v1", skill)
+        self.assertIn("SKILL.md", llm)
+        self.assertIn("SKILL.md", llms)
+
+
 if __name__ == "__main__":
     unittest.main()

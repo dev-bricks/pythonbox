@@ -1,0 +1,22 @@
+# PythonBox — Quick LLM Context (P-022)
+
+Repository: dev-bricks/pythonbox
+Version: 1.0.1
+Primary entrypoint: PythonBox_v8.py
+Agent workflow skill: SKILL.md
+Full LLM context index: llms.txt
+
+## CLI Quick Reference
+- Headless lint: `python PythonBox_v8.py --lint <file.py>` (exit 0 clean, 1 findings, 2 file error)
+- Headless run: `python PythonBox_v8.py --run <file.py> [args...]` (forwards args and exit code)
+- GUI launch: `python PythonBox_v8.py [--open <file.py>] [--theme dark|light|monokai|dracula]`
+- Help: `python PythonBox_v8.py --help`
+
+## Portable Data Contracts
+- `pythonbox-settings-v1`: portable `QSettings` JSON export/import (`import_settings_from_json`)
+- `pythonbox-snippets-v1`: portable snippet library JSON export/import (`LibraryManager.import_from_json`)
+
+## Governance & Verification
+- License: MIT (`LICENSE`, `NOTICE`), PySide6 dynamically linked under LGPL-3.0-only (`THIRD_PARTY_LICENSES.md`)
+- Security: 100% offline, zero telemetry, `RunAsInvoker` (`SECURITY.md`)
+- Tests: `python -X utf8 -m pytest -ra -v` (see `tests/conftest.py` and `pyproject.toml`)

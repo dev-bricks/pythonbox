@@ -142,6 +142,13 @@ def _coerce_setting_value(value, value_type):
     if value_type is bool:
         return _coerce_portable_bool(value)
     if value_type is int:
+        if isinstance(value, (bool, float)):
+            raise ValueError(f"Ungültiger Ganzzahl-Wert: {value!r}")
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError(f"Ungültiger Ganzzahl-Wert: {value!r}")
+            return int(stripped)
         return int(value)
     if value_type is str:
         if value is None:
@@ -184,8 +191,13 @@ def import_settings_payload(settings: QSettings, payload: dict) -> dict:
     for key, value_type, _default in PORTABLE_SETTINGS_FIELDS:
         if key not in values:
             continue
-        imported[key] = _coerce_setting_value(values[key], value_type)
-        settings.setValue(key, imported[key])
+        coerced = _coerce_setting_value(values[key], value_type)
+        if key in {"font_size", "tab_size"} and coerced <= 0:
+            raise ValueError(f"Wert für '{key}' muss positiv sein: {coerced!r}")
+        imported[key] = coerced
+
+    for key, coerced in imported.items():
+        settings.setValue(key, coerced)
 
     settings.sync()
     return imported
